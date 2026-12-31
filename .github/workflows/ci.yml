@@ -59,24 +59,18 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: aquasecurity/setup-trivy@e6c2c5e321ed9123bda567646e2f96565e34abe1
-        with:
-          version: 'v0.77.0'
       - name: Scan tracked source for exposed secrets
         run: |
           source_dir=$(mktemp -d "$RUNNER_TEMP/forgewatch-source.XXXXXX")
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
           git archive HEAD | tar -xf - -C "$source_dir"
-          report="$RUNNER_TEMP/forgewatch-secrets.json"
-          scan_status=0
-          trivy fs --scanners secret --severity HIGH,CRITICAL --exit-code 1 \
-            --format json --output "$report" "$source_dir" || scan_status=$?
-          if [ -s "$report" ]; then
-            jq -r '[.Results[]? | .Secrets[]?] | length | "High or critical secret findings: \(.)"' "$report"
-            if [ "$scan_status" -ne 0 ]; then
-              jq -r '.Results[]? | .Target as $target | .Secrets[]? | "::error::Potential secret rule \(.RuleID) in \($target):\(.StartLine)"' "$report"
-            fi
-          fi
-          exit "$scan_status"
+          archive="$tool_dir/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$tool_dir" gitleaks
+          "$tool_dir/gitleaks" dir --redact --no-banner "$source_dir"
   system:
     runs-on: ubuntu-latest
     timeout-minutes: 30
