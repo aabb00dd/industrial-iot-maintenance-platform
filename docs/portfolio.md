@@ -1,9 +1,9 @@
 # Portfolio copy
 
-**Repository description**  
+**Repository description**
 Industrial IoT monitoring and maintenance platform built with Java 21, Spring Boot, Kafka, PostgreSQL, Keycloak and React.
 
-**GitHub topics**  
+**GitHub topics**
 java-21, spring-boot, apache-kafka, postgresql, industrial-iot, condition-monitoring, maintenance-management, keycloak, react, testcontainers, prometheus, grafana, docker-compose
 
 ## CV bullets

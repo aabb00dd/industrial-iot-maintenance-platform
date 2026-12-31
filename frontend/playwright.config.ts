@@ -8,6 +8,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:3000',
     headless: true,
+    actionTimeout: 12_000,
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },
 })

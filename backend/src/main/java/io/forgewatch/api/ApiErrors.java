@@ -43,7 +43,7 @@ class ApiErrors {
         return problem(e.getStatusCode(), e.getReason());
     }
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
+    @ExceptionHandler({OptimisticLockingFailureException.class, jakarta.persistence.OptimisticLockException.class})
     ProblemDetail conflict() {
         return problem(HttpStatus.CONFLICT, "This record changed. Reload it before applying your changes.");
     }

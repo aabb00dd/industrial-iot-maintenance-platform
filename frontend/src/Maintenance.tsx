@@ -109,7 +109,7 @@ function OrderForm({ order, close, admin, username, alertId, equipmentId, title,
       {!order && <>
         {equipmentId ? <label>Equipment<input readOnly value={equipmentId} /></label> :
           <><label>Find equipment<input value={machine} onChange={event => setMachine(event.target.value)} placeholder="Search by machine ID or name" /></label>
-            <label>Equipment<select name="equipmentId" required defaultValue=""><option value="">Choose equipment</option>
+            <label>Equipment<select name="equipmentId" aria-label="Equipment" required defaultValue=""><option value="">Choose equipment</option>
               {assets.data?.items.map(asset => <option key={asset.metadata.id} value={asset.metadata.id}>
                 {asset.metadata.name} · {asset.metadata.id}</option>)}</select></label>
             <State error={assets.error} /></>}
@@ -119,14 +119,14 @@ function OrderForm({ order, close, admin, username, alertId, equipmentId, title,
       <div className="form-grid">
         {(!order || admin) && <label>Priority<select name="priority" defaultValue={order?.priority || 'NORMAL'}>
           {priorities.map(item => <option key={item} value={item}>{label(item)}</option>)}</select></label>}
-        {order && <label>Status<select value={status} onChange={event => setStatus(event.target.value as OrderStatus)}>
+        {order && <label>Status<select aria-label="Status" value={status} onChange={event => setStatus(event.target.value as OrderStatus)}>
           {transitions[order.status].map(item => <option key={item} value={item}>{label(item)}</option>)}</select></label>}
       </div>
       {admin && <>
         <State error={technicians.error} />
         <div className="form-grid">{([{ name: 'technician', title: 'Technician', selected: order?.technician },
           { name: 'supportTechnician', title: 'Support technician', selected: order?.supportTechnician }]).map(field =>
-          <label key={field.name}>{field.title}<select name={field.name} defaultValue={field.selected || ''}>
+          <label key={field.name}>{field.title}<select name={field.name} aria-label={field.title} defaultValue={field.selected || ''}>
             <option value="">Unassigned</option>
             {field.selected && !technicians.data?.some(person => person.username === field.selected) &&
               <option value={field.selected}>{field.selected}</option>}
