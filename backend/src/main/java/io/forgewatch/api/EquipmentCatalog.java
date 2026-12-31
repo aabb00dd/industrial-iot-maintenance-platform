@@ -41,7 +41,7 @@ class EquipmentCatalog {
             @NotBlank @Size(max = 80) String productionLine,
             @NotBlank @Size(max = 120) String location,
             @NotNull @PastOrPresent LocalDate installedOn,
-            boolean serviceMode, @PositiveOrZero Long revision) {}
+            Boolean serviceMode, @PositiveOrZero Long revision) {}
 
     private static final String STATUS = "case when e.service_mode then 'MAINTENANCE' else e.condition end";
     private static final String LIVE = """
@@ -173,7 +173,7 @@ class EquipmentCatalog {
         return db.sql(statement).param("id", input.id()).param("name", input.name().strip())
                 .param("type", input.machineType().name()).param("line", input.productionLine().strip())
                 .param("location", input.location().strip()).param("installed", input.installedOn())
-                .param("service", input.serviceMode());
+                .param("service", Boolean.TRUE.equals(input.serviceMode()));
     }
 
     private static ResponseStatusException missing(String id) {

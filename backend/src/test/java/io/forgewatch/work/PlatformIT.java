@@ -113,7 +113,8 @@ class PlatformIT {
                 .contentType("application/json").content("""
                     {"id":"%s","name":"Integration test machine","machineType":"CNC",
                      "productionLine":"Test line","location":"Test Bay","installedOn":"2023-01-02"}
-                    """.formatted(id))).andExpect(status().isCreated());
+                    """.formatted(id))).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.metadata.serviceMode").value(false));
     }
 
     private void send(String value) throws Exception {
