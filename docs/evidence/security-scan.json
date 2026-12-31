@@ -1,0 +1,13 @@
+{
+  "scanner": "Trivy 0.77.0",
+  "severity_filter": [
+    "HIGH",
+    "CRITICAL"
+  ],
+  "java_packages_analyzed": 142,
+  "java_vulnerability_findings": 0,
+  "repository_secret_findings": 0,
+  "frontend_runtime": "nginx:1.30.9-alpine3.24 with BusyBox 1.37.0-r35",
+  "frontend_runtime_fixable_os_findings": 0,
+  "repository_secret_scope": "tracked files exported with git archive"
+}

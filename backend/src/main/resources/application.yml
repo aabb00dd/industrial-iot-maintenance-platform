@@ -1,0 +1,68 @@
+spring:
+  application.name: forgewatch
+  profiles.default: api
+  threads.virtual.enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/forgewatch}
+    username: ${DB_USER:forgewatch}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 2500
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+  data.redis:
+    host: ${REDIS_HOST:localhost}
+    timeout: 350ms
+    connect-timeout: 350ms
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:29092}
+    admin.fail-fast: true
+    producer:
+      acks: all
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: forgewatch-condition-monitor
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      max-poll-records: 50
+    listener:
+      ack-mode: record
+management:
+  endpoints.web.exposure.include: health,prometheus
+  endpoint.health:
+    probes.enabled: true
+    group.readiness.include: readinessState
+  health.redis.enabled: false
+  metrics.distribution:
+    percentiles-histogram.http.server.requests: true
+    slo.http.server.requests: 10ms,25ms,50ms,100ms,250ms,500ms,1s
+server:
+  error.include-message: never
+  max-http-request-header-size: 16KB
+logging.structured.format.console: logstash
+app:
+  issuer: ${OIDC_ISSUER:http://localhost:3000/auth/realms/forgewatch}
+  extra-issuer: ${OIDC_EXTRA_ISSUER:}
+  jwks: ${OIDC_JWKS:http://localhost:3000/auth/realms/forgewatch/protocol/openid-connect/certs}
+  keycloak-admin-url: ${KEYCLOAK_ADMIN_URL:http://localhost:3000/auth}
+  directory-secret: ${DIRECTORY_CLIENT_SECRET:}
+  kafka-concurrency: ${KAFKA_CONCURRENCY:3}
+  stale-check-ms: ${STALE_CHECK_MS:15000}
+  simulator-period-ms: ${SIMULATOR_PERIOD_MS:1800}
+  simulator-faults: ${SIMULATOR_FAULTS:true}
+---
+spring:
+  config.activate.on-profile: simulator
+  kafka.admin.fail-fast: false
+  autoconfigure.exclude:
+    - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+    - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
+    - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+    - org.springframework.boot.data.redis.autoconfigure.RedisAutoConfiguration
+    - org.springframework.boot.data.redis.autoconfigure.RedisRepositoriesAutoConfiguration
+---
+spring.config.activate.on-profile: api,processor
+management.endpoint.health.group.readiness.include: readinessState,db

@@ -1,0 +1,12 @@
+PASS real signed tokens, unauthenticated 401 and role-based 403
+PASS Redis cache hit visible in Prometheus
+PASS duplicate inserts only one telemetry row
+PASS late event preserved the latest critical state and a single alert episode
+PASS invalid Kafka record routed to DLT
+PASS normal telemetry cleared the condition
+PASS two assigned technicians raced; one update committed, one returned 409, service audit persisted
+PASS consumer resumed and drained queued telemetry
+PASS database restored and uncommitted Kafka record retried
+PASS transient database-processing failure observed
+PASS Redis offline: database read, metadata update and revision-aware read
+PASS missing telemetry marked equipment offline and opened an incident

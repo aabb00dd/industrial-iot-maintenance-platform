@@ -1,0 +1,82 @@
+ANALYZE
+ telemetry_rows
+----------------
+           9408
+(1 row)
+
+ machine_rows
+--------------
+         1688
+(1 row)
+
+BEGIN
+SET
+SET
+SET
+SET
+                     plan
+----------------------------------------------
+ Sequential comparison (index paths disabled)
+(1 row)
+
+                                                       QUERY PLAN
+------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=390.89..391.19 rows=120 width=61) (actual time=0.999..1.010 rows=120 loops=1)
+   Buffers: shared hit=136
+   ->  Sort  (cost=390.89..395.11 rows=1688 width=61) (actual time=0.998..1.002 rows=120 loops=1)
+         Sort Key: event_at DESC, event_id DESC
+         Sort Method: top-N heapsort  Memory: 57kB
+         Buffers: shared hit=136
+         ->  Seq Scan on telemetry  (cost=0.00..324.16 rows=1688 width=61) (actual time=0.096..0.663 rows=1688 loops=1)
+               Filter: (((equipment_id)::text = 'BENCH-CNC-1'::text) AND (event_at >= (now() - '24:00:00'::interval)))
+               Rows Removed by Filter: 7720
+               Buffers: shared hit=136
+ Planning:
+   Buffers: shared hit=45
+ Planning Time: 0.198 ms
+ Execution Time: 1.037 ms
+(14 rows)
+
+                                                       QUERY PLAN
+------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=390.89..391.19 rows=120 width=61) (actual time=1.025..1.036 rows=120 loops=1)
+   Buffers: shared hit=136
+   ->  Sort  (cost=390.89..395.11 rows=1688 width=61) (actual time=1.025..1.029 rows=120 loops=1)
+         Sort Key: event_at DESC, event_id DESC
+         Sort Method: top-N heapsort  Memory: 57kB
+         Buffers: shared hit=136
+         ->  Seq Scan on telemetry  (cost=0.00..324.16 rows=1688 width=61) (actual time=0.104..0.673 rows=1688 loops=1)
+               Filter: (((equipment_id)::text = 'BENCH-CNC-1'::text) AND (event_at >= (now() - '24:00:00'::interval)))
+               Rows Removed by Filter: 7720
+               Buffers: shared hit=136
+ Planning Time: 0.077 ms
+ Execution Time: 1.256 ms
+(12 rows)
+
+ROLLBACK
+                    plan
+---------------------------------------------
+ Normal planner (production index available)
+(1 row)
+
+                                                                      QUERY PLAN
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.29..43.75 rows=120 width=61) (actual time=0.025..0.048 rows=120 loops=1)
+   Buffers: shared hit=5
+   ->  Index Scan using telemetry_equipment_time_idx on telemetry  (cost=0.29..611.58 rows=1688 width=61) (actual time=0.025..0.040 rows=120 loops=1)
+         Index Cond: (((equipment_id)::text = 'BENCH-CNC-1'::text) AND (event_at >= (now() - '24:00:00'::interval)))
+         Buffers: shared hit=5
+ Planning Time: 0.046 ms
+ Execution Time: 0.063 ms
+(7 rows)
+
+                                                                      QUERY PLAN
+------------------------------------------------------------------------------------------------------------------------------------------------------
+ Limit  (cost=0.29..43.75 rows=120 width=61) (actual time=0.023..0.043 rows=120 loops=1)
+   Buffers: shared hit=5
+   ->  Index Scan using telemetry_equipment_time_idx on telemetry  (cost=0.29..611.58 rows=1688 width=61) (actual time=0.023..0.036 rows=120 loops=1)
+         Index Cond: (((equipment_id)::text = 'BENCH-CNC-1'::text) AND (event_at >= (now() - '24:00:00'::interval)))
+         Buffers: shared hit=5
+ Planning Time: 0.065 ms
+ Execution Time: 0.059 ms
+(7 rows)

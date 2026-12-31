@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ForgeWatch telemetry v1",
+  "type": "object",
+  "required": ["eventId", "machineId", "timestamp", "temperature", "vibration", "utilisation", "operatingHours", "synthetic", "schemaVersion"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "machineId": { "type": "string", "pattern": "^[A-Z0-9][A-Z0-9-]{1,39}$" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "temperature": { "type": "number", "minimum": -60, "maximum": 400 },
+    "vibration": { "type": "number", "minimum": 0, "maximum": 100 },
+    "utilisation": { "type": "number", "minimum": 0, "maximum": 100 },
+    "operatingHours": { "type": "number", "minimum": 0, "maximum": 10000000 },
+    "rpm": { "type": ["integer", "null"], "minimum": 0, "maximum": 100000 },
+    "synthetic": { "type": "boolean" },
+    "schemaVersion": { "const": 1 }
+  }
+}

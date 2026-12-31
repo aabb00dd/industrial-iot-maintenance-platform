@@ -1,0 +1,139 @@
+name: ForgeWatch CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: forgewatch-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run JUnit 5 unit tests
+        run: mvn -B -Pjunit5 test
+      - name: Compile and run Testcontainers integration tests
+        run: mvn -B verify -DskipUnitTests=true
+      - name: Report integration failures
+        if: failure()
+        run: |
+          for report in target/failsafe-reports/*.txt; do
+            [ -f "$report" ] || continue
+            awk '/^Tests run:|^[[:alnum:].$]+(Error|Exception):/ { print "::error::" substr($0,1,280) }' "$report"
+          done
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+  source-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Scan tracked source for exposed secrets
+        run: |
+          source_dir=$(mktemp -d "$RUNNER_TEMP/forgewatch-source.XXXXXX")
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/gitleaks.XXXXXX")
+          git archive HEAD | tar -xf - -C "$source_dir"
+          archive="$tool_dir/gitleaks.tar.gz"
+          curl --fail --silent --show-error --location \
+            https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz \
+            --output "$archive"
+          printf '%s  %s\n' 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$archive" | sha256sum --check
+          tar -xzf "$archive" -C "$tool_dir" gitleaks
+          "$tool_dir/gitleaks" dir --redact --no-banner "$source_dir"
+  system:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: ./scripts/init-env.sh
+      - name: Build and boot the full stack
+        id: compose
+        run: docker compose up --build --wait --wait-timeout 240
+      - name: Verify browser workflows
+        shell: bash
+        run: |
+          set -a
+          source .env
+          set +a
+          cd frontend
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - name: Verify Kafka, concurrency and outages
+        run: python3 scripts/verify.py
+      - name: Scan packaged Java dependencies
+        if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          version: 'v0.77.0'
+          image-ref: forgewatch-java:local
+          scanners: vuln
+          vuln-type: library
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: Scan the backend runtime image
+        if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          version: 'v0.77.0'
+          image-ref: forgewatch-java:local
+          scanners: vuln
+          vuln-type: os
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Scan the frontend runtime image
+        if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
+        uses: aquasecurity/trivy-action@0.35.0
+        with:
+          version: 'v0.77.0'
+          image-ref: forgewatch-frontend:latest
+          scanners: vuln
+          vuln-type: os
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Service logs on failure
+        if: failure()
+        run: docker compose ps && docker compose logs --tail=80
+      - name: Tear down the test stack
+        if: always()
+        run: docker compose down --volumes
