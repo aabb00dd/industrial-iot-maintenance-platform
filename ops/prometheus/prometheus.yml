@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+scrape_configs:
+  - job_name: api
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['api:8080']
+  - job_name: processor
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['processor:8080']
+  - job_name: simulator
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['simulator:8080']

@@ -1,0 +1,180 @@
+name: forgewatch
+x-java: &java
+  image: forgewatch-java:local
+  build: ./backend
+  restart: unless-stopped
+  mem_limit: 640m
+  healthcheck:
+    test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /actuator/health/readiness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; read -r line <&3; [[ $$line == *' 200 '* ]]"]
+    interval: 10s
+    timeout: 5s
+    retries: 12
+  environment: &java-env
+    DB_URL: jdbc:postgresql://postgres:5432/forgewatch
+    DB_USER: forgewatch
+    DB_PASSWORD: ${DB_PASSWORD:?Run scripts/init-env.sh}
+    KAFKA_BOOTSTRAP: kafka:9092
+    REDIS_HOST: redis
+    SPRING_FLYWAY_LOCATIONS: classpath:db/migration,classpath:db/demo
+    JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
+
+services:
+  postgres:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: forgewatch
+      POSTGRES_USER: forgewatch
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run scripts/init-env.sh}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forgewatch -d forgewatch"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  kafka:
+    image: apache/kafka:4.1.1
+    restart: unless-stopped
+    environment:
+      CLUSTER_ID: q1Sh-9_ISia9_zwGINzR8Q
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 48
+      KAFKA_LOG_DIRS: /tmp/kraft-combined-logs
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    volumes: [kafkadata:/tmp/kraft-combined-logs]
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "localhost:9092", "--list"]
+      interval: 15s
+      timeout: 12s
+      retries: 10
+  redis:
+    image: redis:8.6.1-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.5.6
+    restart: unless-stopped
+    command: ["start-dev", "--import-realm"]
+    mem_limit: 850m
+    environment:
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HTTP_MANAGEMENT_RELATIVE_PATH: /
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: keycloak-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Run scripts/init-env.sh}
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx450m
+      DIRECTORY_CLIENT_SECRET: ${DIRECTORY_CLIENT_SECRET:?Run scripts/init-env.sh}
+      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?Run scripts/init-env.sh}
+      DEMO_TECH_PASSWORD: ${DEMO_TECH_PASSWORD:?Run scripts/init-env.sh}
+      DEMO_SUPPORT_PASSWORD: ${DEMO_SUPPORT_PASSWORD:?Run scripts/init-env.sh}
+      DEMO_OPERATOR_PASSWORD: ${DEMO_OPERATOR_PASSWORD:?Run scripts/init-env.sh}
+      APP_EXTRA_REDIRECT: ${APP_EXTRA_REDIRECT:-http://localhost:3000/*}
+      APP_EXTRA_ORIGIN: ${APP_EXTRA_ORIGIN:-http://localhost:3000}
+    volumes:
+      - keycloakdata:/opt/keycloak/data
+      - ./ops/keycloak/realm.json:/opt/keycloak/data/import/forgewatch-realm.json:ro
+      - ./ops/keycloak/theme/forgewatch:/opt/keycloak/themes/forgewatch:ro
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; read -r line <&3; [[ $$line == *' 200 '* ]]"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+  api:
+    <<: *java
+    environment:
+      <<: *java-env
+      SPRING_PROFILES_ACTIVE: api
+      OIDC_ISSUER: ${OIDC_ISSUER:?Run scripts/init-env.sh}
+      OIDC_EXTRA_ISSUER: ${OIDC_EXTRA_ISSUER:-}
+      OIDC_JWKS: http://keycloak:8080/auth/realms/forgewatch/protocol/openid-connect/certs
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth
+      DIRECTORY_CLIENT_SECRET: ${DIRECTORY_CLIENT_SECRET:?Run scripts/init-env.sh}
+    depends_on:
+      postgres: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+  processor:
+    <<: *java
+    environment:
+      <<: *java-env
+      SPRING_PROFILES_ACTIVE: processor
+    depends_on:
+      api: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+  simulator:
+    <<: *java
+    environment:
+      SPRING_PROFILES_ACTIVE: simulator
+      KAFKA_BOOTSTRAP: kafka:9092
+      SIMULATOR_PERIOD_MS: ${SIMULATOR_PERIOD_MS:-1800}
+      SIMULATOR_FAULTS: ${SIMULATOR_FAULTS:-true}
+      JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
+    depends_on:
+      processor: {condition: service_healthy}
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports: ["${UI_BIND:-127.0.0.1}:3000:8080"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    depends_on:
+      api: {condition: service_healthy}
+  prometheus:
+    image: prom/prometheus:v3.10.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:9090:9090"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    volumes: ["./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "promdata:/prometheus"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9090/-/healthy"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+  grafana:
+    image: grafana/grafana:12.4.0
+    restart: unless-stopped
+    ports: ["127.0.0.1:3100:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run scripts/init-env.sh}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      PROMETHEUS_URL: http://prometheus:9090
+      DASHBOARD_DIR: /var/lib/grafana/dashboards
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+volumes:
+  pgdata:
+  kafkadata:
+  keycloakdata:
+  promdata:
+  grafanadata:

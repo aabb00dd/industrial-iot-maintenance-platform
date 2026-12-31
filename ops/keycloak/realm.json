@@ -1,0 +1,71 @@
+{
+  "realm": "forgewatch",
+  "displayName": "ForgeWatch",
+  "enabled": true,
+  "loginTheme": "forgewatch",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 300,
+  "roles": { "realm": [
+    { "name": "administrator" }, { "name": "technician" }, { "name": "operator" }
+  ] },
+  "clients": [
+    {
+      "clientId": "forgewatch-web",
+      "name": "ForgeWatch Console",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:3000/*", "${APP_EXTRA_REDIRECT}"],
+      "webOrigins": ["http://localhost:3000", "${APP_EXTRA_ORIGIN}"],
+      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "+" },
+      "protocolMappers": [{
+        "name": "ForgeWatch API audience",
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": { "included.custom.audience": "forgewatch-api", "access.token.claim": "true", "id.token.claim": "false" }
+      }]
+    },
+    {
+      "clientId": "forgewatch-directory",
+      "name": "ForgeWatch Technician Directory",
+      "secret": "${DIRECTORY_CLIENT_SECRET}",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "forgewatch-dev-verification",
+      "name": "Local development verification",
+      "publicClient": false,
+      "secret": "${DIRECTORY_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "protocolMappers": [{
+        "name": "ForgeWatch API audience",
+        "protocol": "openid-connect",
+        "protocolMapper": "oidc-audience-mapper",
+        "config": { "included.custom.audience": "forgewatch-api", "access.token.claim": "true" }
+      }]
+    }
+  ],
+  "users": [
+    { "username": "service-account-forgewatch-directory", "enabled": true, "serviceAccountClientId": "forgewatch-directory",
+      "clientRoles": { "realm-management": ["view-users"] } },
+    { "username": "admin", "firstName": "Alex", "lastName": "Berg", "email": "admin@example.invalid", "emailVerified": true,
+      "enabled": true, "realmRoles": ["administrator"], "clientRoles": {"realm-management": ["manage-users","view-realm"]},
+      "credentials": [{ "type": "password", "value": "${DEMO_ADMIN_PASSWORD}", "temporary": false }] },
+    { "username": "technician", "firstName": "Linnea", "lastName": "Dahl", "email": "technician@example.invalid", "emailVerified": true,
+      "enabled": true, "realmRoles": ["technician"],
+      "credentials": [{ "type": "password", "value": "${DEMO_TECH_PASSWORD}", "temporary": false }] },
+    { "username": "support", "firstName": "Noah", "lastName": "Lind", "email": "support@example.invalid", "emailVerified": true,
+      "enabled": true, "realmRoles": ["technician"],
+      "credentials": [{ "type": "password", "value": "${DEMO_SUPPORT_PASSWORD}", "temporary": false }] },
+    { "username": "operator", "firstName": "Sam", "lastName": "Nyström", "email": "operator@example.invalid", "emailVerified": true,
+      "enabled": true, "realmRoles": ["operator"],
+      "credentials": [{ "type": "password", "value": "${DEMO_OPERATOR_PASSWORD}", "temporary": false }] }
+  ]
+}
