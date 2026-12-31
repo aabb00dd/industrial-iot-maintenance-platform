@@ -32,6 +32,12 @@ The Grafana username is admin and uses GRAFANA_PASSWORD. The local Keycloak boot
 - Create work orders from the console or directly from alerts. Assign primary and supporting technicians, schedule work, add deadlines and record service notes. PostgreSQL transactions and JPA version checks protect concurrent updates.
 - Enforce Keycloak roles and assigned-work boundaries in the API. Monitor operation with Prometheus and the provisioned Grafana dashboard.
 
+## Screenshots
+
+![Operations overview showing real synthetic telemetry and active alerts](docs/evidence/operations.png)
+
+[Equipment detail and historical telemetry](docs/evidence/equipment.png)
+
 ## Stack and design
 
 | Layer | Technologies |
@@ -73,4 +79,4 @@ The [verification report](docs/verification.md) records execution. The [benchmar
 
 ## Deployment scope and future work
 
-The development topology uses one Kafka broker and one PostgreSQL server. Redis is a disposable cache. The simulator and alerts use deterministic rules over synthetic data. PostgreSQL telemetry is retained indefinitely in this configuration and historical chart requests cap sample counts. For a production rollout, implement telemetry partitioning and retention, exercise recovery on replicated infrastructure, add broker ACLs and TLS, provision identity with external secrets, and test using real sensor data and realistic fault patterns.
+The development topology uses one Kafka broker and one PostgreSQL server. Redis is a disposable cache. The simulator and alerts use deterministic rules over synthetic data. PostgreSQL telemetry is retained indefinitely in this configuration and chart requests cap sample counts. The longer chart ranges use bucketed averages. For a production rollout, implement telemetry partitioning and retention, exercise recovery on replicated infrastructure, add broker ACLs and TLS, provision identity with external secrets, and test using real sensor data and realistic fault patterns.
