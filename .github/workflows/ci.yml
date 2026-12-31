@@ -21,8 +21,17 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Compile and run unit and Testcontainers tests
-        run: mvn -B verify
+      - name: Run JUnit 5 unit tests
+        run: mvn -B -Pjunit5 test
+      - name: Compile and run Testcontainers integration tests
+        run: mvn -B verify -DskipUnitTests=true
+      - name: Report integration failures
+        if: failure()
+        run: |
+          for report in target/failsafe-reports/*.txt; do
+            [ -f "$report" ] || continue
+            awk '/^Tests run:|^[[:alnum:].$]+(Error|Exception):/ { print "::error::" substr($0,1,280) }' "$report"
+          done
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -52,8 +61,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: ./scripts/init-env.sh
       - name: Build and boot the full stack
+        id: compose
         run: docker compose up --build --wait --wait-timeout 240
-      - name: Verify the browser and the failure scenarios
+      - name: Verify browser workflows
         shell: bash
         run: |
           set -a
@@ -63,9 +73,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run e2e
-          cd ..
-          python3 scripts/verify.py
+      - name: Verify Kafka, concurrency and outages
+        run: python3 scripts/verify.py
       - name: Scan the repository for exposed secrets
+        if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@0.35.0
         with:
           version: 'v0.77.0'
@@ -78,6 +89,7 @@ jobs:
           skip-files: .env
           format: table
       - name: Scan packaged Java dependencies
+        if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
         uses: aquasecurity/trivy-action@0.35.0
         with:
           version: 'v0.77.0'
@@ -87,6 +99,7 @@ jobs:
           severity: HIGH,CRITICAL
           exit-code: '1'
       - name: Scan the backend runtime image
+        if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
         uses: aquasecurity/trivy-action@0.35.0
         with:
           version: 'v0.77.0'
@@ -97,6 +110,7 @@ jobs:
           ignore-unfixed: true
           exit-code: '1'
       - name: Scan the frontend runtime image
+        if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
         uses: aquasecurity/trivy-action@0.35.0
         with:
           version: 'v0.77.0'

@@ -53,7 +53,8 @@ See the [component architecture, telemetry flow and ER diagram](docs/architectur
 
 ~~~bash
 # Unit tests and Testcontainers on a host with Java 21, Maven and Docker.
-mvn -f backend/pom.xml verify
+mvn -f backend/pom.xml -Pjunit5 test
+mvn -f backend/pom.xml verify -DskipUnitTests=true
 
 # Frontend checks.
 cd frontend

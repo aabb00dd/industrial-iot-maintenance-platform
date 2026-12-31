@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 
+test.describe.configure({ mode: 'serial' })
+let scheduledTitle: string
+
 async function login(page: Page, user: string, password: string) {
   await page.goto('/')
   const signIn = page.getByRole('button', { name: 'Sign in to ForgeWatch' })
@@ -47,12 +50,13 @@ test('administrator registers equipment and assigns a scheduled order', async ({
   await form.getByRole('button', { name: 'Save equipment' }).click()
   await expect(form).not.toBeVisible()
   await page.getByRole('textbox', { name: 'Search equipment' }).fill(id)
-  await expect(page.getByText('Browser test spindle')).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: id }).getByText('Browser test spindle')).toBeVisible()
   await page.getByRole('link', { name: 'Work orders', exact: true }).click()
   await page.getByRole('button', { name: 'Create work order' }).click()
   await form.getByLabel('Find equipment').fill(id)
   await form.getByLabel('Equipment', { exact: true }).selectOption(id)
-  await form.getByLabel('Title').fill('Inspect spindle ' + id)
+  scheduledTitle = 'Inspect spindle ' + id
+  await form.getByLabel('Title').fill(scheduledTitle)
   await form.getByLabel('Description').fill('Check mounting torque and document inspection.')
   await form.getByLabel('Technician', { exact: true }).selectOption('technician')
   await form.getByLabel('Support technician').selectOption('support')
@@ -60,16 +64,17 @@ test('administrator registers equipment and assigns a scheduled order', async ({
   await form.getByLabel('Scheduled for').fill(scheduled)
   await form.getByRole('button', { name: 'Save work order' }).click()
   await expect(form).not.toBeVisible()
-  await expect(page.getByText('Inspect spindle ' + id, { exact: true })).toBeVisible()
+  await expect(page.getByText(scheduledTitle, { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Schedule', exact: true }).click()
-  await expect(page.getByText('Inspect spindle ' + id, { exact: true })).toBeVisible()
+  await expect(page.getByText(scheduledTitle, { exact: true })).toBeVisible()
 })
 
 test('assigned technician records maintenance and completes the order', async ({ page }) => {
   await login(page, 'technician', process.env.DEMO_TECH_PASSWORD!)
   await page.getByRole('link', { name: 'Work orders', exact: true }).click()
-  const row = page.getByRole('row').filter({ hasText: 'Scheduled' }).filter({ hasText: 'Inspect spindle PW-' }).first()
-  await row.getByRole('link', { name: /Inspect spindle PW-/ }).first().click()
+  const row = page.getByRole('row').filter({ hasText: scheduledTitle })
+  await expect(row.getByText('Scheduled', { exact: true })).toBeVisible()
+  await row.getByText(scheduledTitle, { exact: true }).click()
   const form = page.getByRole('dialog')
   const orderPath = page.url()
   await form.getByLabel('Status', { exact: true }).selectOption('IN_PROGRESS')

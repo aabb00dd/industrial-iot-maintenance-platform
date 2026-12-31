@@ -24,3 +24,9 @@ The benchmark database held 9,408 telemetry rows, including 1,688 for the select
 python3 scripts/benchmark.py --seconds 18 --event-rates 25,100,250 --http-rates 10,35,75
 docker compose exec -T postgres psql -U forgewatch -d forgewatch < scripts/query-plans.sql
 ~~~
+
+## Repeat after the Spring Boot and Kafka client upgrade
+
+A second run on Spring Boot 4.2.1 and Kafka client 4.4.0 used the same target rates. Dependency verification was also active on this Cloud host. The producer took 18.87, 23.61 and 21.74 seconds to submit the three batches, so the configured rates are targets. During the bounded observation period PostgreSQL held 450, 1,668 and 3,059 benchmark rows respectively, with sampled lag peaks of 67, 386 and 1,015 records per partition. A later source-time count confirmed all 450, 1,800 and 4,500 rows persisted. All 2,160 API requests succeeded, with P95 of 1,016, 1,593 and 1,141 ms at the three stages. The repeat shows how shared host contention and backlog raise tail latency. It does not isolate a performance effect of the framework upgrade.
+
+[Raw second run](evidence/benchmark-patched.json)
