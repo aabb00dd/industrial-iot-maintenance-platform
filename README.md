@@ -1,85 +1,132 @@
 # ForgeWatch
 
-ForgeWatch is an industrial monitoring and maintenance platform for a synthetic production fleet. It takes machine telemetry through Kafka into PostgreSQL, detects abnormal conditions, presents the current state in a React console and gives technicians a traceable path from alert to completed service.
+ForgeWatch is a development platform for monitoring industrial equipment and coordinating maintenance. It processes synthetic sensor telemetry, detects abnormal conditions, and gives operators and technicians a traceable workflow from alert to completed service.
 
-## Run locally
+> **Scope:** This repository provides a demonstration and development deployment, not a production-ready industrial control system. Do not connect it to safety-critical equipment without an independent security, reliability, and operational review.
 
-Requires Docker Engine with Compose v2, Git, Bash and OpenSSL. The stack builds Java and TypeScript in containers. Allow several gigabytes for image storage, especially with Docker’s VFS storage driver.
+## Features
 
-~~~bash
+- Ingest machine-keyed telemetry from Kafka, retain event history in PostgreSQL, and handle duplicate and out-of-order events.
+- Detect high temperature, high vibration, underutilisation, rising vibration, and missing telemetry; manage alert acknowledgement and resolution.
+- Register equipment, inspect telemetry history, and manage maintenance work orders with primary/support technician assignments and optimistic concurrency checks.
+- Enforce Keycloak roles and assigned-work boundaries in the API.
+- Observe service health and application metrics with Prometheus and Grafana.
+
+## Screenshots
+
+![Operations overview showing synthetic telemetry and active alerts](docs/evidence/operations.png)
+
+[Equipment detail and telemetry history](docs/evidence/equipment.png) · [Grafana operations dashboard](docs/evidence/grafana.png)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[React console] --> Proxy[Nginx gateway]
+    Browser -->|OIDC authorization code + PKCE| Identity[Keycloak]
+    Proxy -->|REST + access token| API[Spring Boot API]
+    API -->|JWT validation and technician directory| Identity
+    API --> DB[(PostgreSQL)]
+    API --> Cache[(Redis metadata cache)]
+    Simulator[Java simulator] -->|Synthetic telemetry| Kafka[(Kafka)]
+    Kafka --> Processor[Java condition processor]
+    Processor -->|Telemetry, condition and alert state| DB
+    Processor -->|Invalid events| DLT[Kafka dead-letter topic]
+    API --> Metrics[Prometheus]
+    Processor --> Metrics
+    Simulator --> Metrics
+    Metrics --> Grafana[Grafana]
+```
+
+The API, telemetry processor, and simulator are Spring Boot process profiles in one Java artifact. PostgreSQL is authoritative for equipment, telemetry, alerts, and work orders; Redis caches versioned equipment metadata. Kafka is configured for at-least-once delivery, with database idempotency for telemetry events. See the [architecture and data flow](docs/architecture.md) and [security model](docs/security.md) for details.
+
+See also the [API and Kafka examples](docs/examples.md), [implementation notes](docs/implementation.md), and [portfolio summary](docs/portfolio.md).
+
+## Technology
+
+| Area | Technologies |
+|---|---|
+| Backend | Java 21, Spring Boot, Maven, Spring Data JPA, Flyway, Spring Kafka, OpenAPI |
+| Data and identity | PostgreSQL, Kafka, Redis, Keycloak, OAuth 2.0 / OIDC |
+| Web console | React, TypeScript, React Query, Recharts, Nginx |
+| Operations and testing | Docker Compose, GitHub Actions, JUnit 5, Testcontainers, Vitest, Playwright, Prometheus, Grafana |
+
+## Verified results
+
+The benchmark report documents synthetic load tests on a three-logical-CPU environment. These are observations for the recorded setup, not production capacity guarantees.
+
+| Target Kafka input | Persisted rate | HTTP P95 | HTTP errors | Peak sampled Kafka lag |
+|---:|---:|---:|---:|---:|
+| 25 events/s | 25.05 events/s | 43.83 ms | 0 / 180 | 0 |
+| 100 events/s | 95.11 events/s | 59.61 ms | 0 / 630 | 11 |
+| 250 events/s | 128.72 events/s | 122.93 ms | 0 / 1,350 | 640 |
+
+At the 250 events/s target, all 4,500 submitted records were eventually persisted, but the processor took 34.96 seconds to drain them. A warm-cache history query returned 120 readings in 0.059 ms with the composite index enabled, versus 1.256 ms with index paths disabled in the recorded comparison. Methodology and raw output are in [benchmarks](docs/benchmarks.md); end-to-end checks and observed failure behavior are in the [verification report](docs/verification.md).
+
+## Run the development stack
+
+Requirements: Docker Engine with Docker Compose v2, Git, Bash, and OpenSSL. Compose builds the application containers. Allow several gigabytes for container images and data.
+
+```bash
 git clone https://github.com/aabb00dd/industrial-iot-maintenance-platform.git
 cd industrial-iot-maintenance-platform
 ./scripts/init-env.sh
 docker compose up --build --wait --wait-timeout 240
-~~~
+```
 
-Open the [operations console](http://localhost:3000), the [REST contract](http://localhost:3000/swagger-ui/index.html), [Prometheus](http://localhost:9090) or the [Grafana dashboard](http://localhost:3100/d/forgewatch-ops/forgewatch-operations). All listen on loopback by default. Once started, the simulator continuously sends labeled synthetic telemetry for eight equipment records.
+The setup script generates local credentials in `.env`, which is ignored by Git, and preserves an existing `.env`. The console and observability endpoints are bound to loopback by default:
 
-| Console account | Role | Password entry in .env |
-|---|---|---|
-| admin | Administrator | DEMO_ADMIN_PASSWORD |
-| technician | Primary technician | DEMO_TECH_PASSWORD |
-| support | Supporting technician | DEMO_SUPPORT_PASSWORD |
-| operator | Operator | DEMO_OPERATOR_PASSWORD |
+- [Operations console](http://localhost:3000)
+- [OpenAPI / Swagger UI](http://localhost:3000/swagger-ui/index.html)
+- [Prometheus](http://localhost:9090)
+- [Grafana dashboard](http://localhost:3100/d/forgewatch-ops/forgewatch-operations)
 
-Set SIMULATOR_PERIOD_MS in .env to change the publish interval. The default is 1,800 ms per fleet cycle. Set SIMULATOR_FAULTS=false for steady-state telemetry, then recreate the simulator with docker compose up -d simulator. Use the default fault patterns for the browser test suite.
+Local console accounts are `admin`, `technician`, `support`, and `operator`; their generated passwords are in `.env` as `DEMO_ADMIN_PASSWORD`, `DEMO_TECH_PASSWORD`, `DEMO_SUPPORT_PASSWORD`, and `DEMO_OPERATOR_PASSWORD`. The Keycloak bootstrap password is `KEYCLOAK_ADMIN_PASSWORD`, and Grafana uses `GRAFANA_PASSWORD`. The Grafana username is `admin`.
 
-The Grafana username is admin and uses GRAFANA_PASSWORD. The local Keycloak bootstrap username is keycloak-admin and uses KEYCLOAK_ADMIN_PASSWORD. The setup script generates passwords in a Git-ignored file and preserves that file across runs. Realm initialization applies on an empty Keycloak volume. Stop the stack with docker compose down. Volumes preserve data between runs.
+To stop the services, run `docker compose down`. This preserves named data volumes; `docker compose down --volumes` removes them. The simulator publishes synthetic data every 1,800 ms by default; configure `SIMULATOR_PERIOD_MS` and `SIMULATOR_FAULTS` in `.env`.
 
-## What it does
+## Tests and checks
 
-- Register and edit equipment with unique identifiers, line and location details, operating state and maintenance history. Search, filter, sort and page through the registry server-side.
-- Process machine-keyed telemetry with six Kafka partitions, a consumer group, database-backed duplicate detection, event-time ordering, retry backoff and a dead-letter topic.
-- Detect high temperature, high vibration, underutilisation, missing events and a rising vibration trend. Configure thresholds per machine type, acknowledge episodes, and resolve cleared incidents.
-- Create work orders from the console or directly from alerts. Assign primary and supporting technicians, schedule work, add deadlines and record service notes. PostgreSQL transactions and JPA version checks protect concurrent updates.
-- Enforce Keycloak roles and assigned-work boundaries in the API. Monitor operation with Prometheus and the provisioned Grafana dashboard.
+The CI workflow runs the following backend and frontend checks. The backend integration tests require Docker for Testcontainers.
 
-## Screenshots
+```bash
+# From the repository root; requires Java 21 and Maven
+mvn -f backend/pom.xml -B -Pjunit5 test
+mvn -f backend/pom.xml -B verify -DskipUnitTests=true
 
-![Operations overview showing real synthetic telemetry and active alerts](docs/evidence/operations.png)
-
-[Equipment detail and historical telemetry](docs/evidence/equipment.png) · [Grafana during failure verification and load testing](docs/evidence/grafana.png)
-
-## Stack and design
-
-| Layer | Technologies |
-|---|---|
-| Services | Java 21, Spring Boot, Maven, Spring Data JPA, Hibernate, Spring Kafka, Servlet REST, OpenAPI |
-| Data and identity | PostgreSQL, Flyway, Kafka, Redis, Keycloak, OAuth 2.0/OIDC, Spring Security |
-| Interface | React, TypeScript, React Query, Recharts, Nginx |
-| Delivery and evidence | Docker Compose, GitHub Actions, JUnit 5, Mockito, Testcontainers, Playwright, Actuator, Micrometer, Prometheus, Grafana |
-
-See the [component architecture, telemetry flow and ER diagram](docs/architecture.md), [security model](docs/security.md), and [API and Kafka examples](docs/examples.md).
-
-## Tests and verification
-
-~~~bash
-# Unit tests and Testcontainers on a host with Java 21, Maven and Docker.
-mvn -f backend/pom.xml -Pjunit5 test
-mvn -f backend/pom.xml verify -DskipUnitTests=true
-
-# Frontend checks.
+# Frontend lint, component tests, and production build
 cd frontend
 npm ci
 npm run lint
 npm test
 npm run build
-cd ..
+```
 
-# Container stack, role permissions, replay, failure recovery and work-order conflicts.
+With the Compose stack running, run the system verification script from the repository root:
+
+```bash
 python3 scripts/verify.py
+```
 
-# Playwright browser workflows against the running development stack.
-set -a
-source .env
-set +a
+The browser end-to-end tests also require the stack and Playwright's Chromium browser:
+
+```bash
 cd frontend
+set -a
+source ../.env
+set +a
 npx playwright install chromium
 npm run e2e
-~~~
+```
 
-The [verification report](docs/verification.md) records execution. The [benchmark report](docs/benchmarks.md) includes measured load and PostgreSQL query plans. Portfolio copy is available in [portfolio.md](docs/portfolio.md).
+The system verification script intentionally stops and restarts services to exercise recovery. Run it only against a development environment dedicated to testing. CI additionally audits production npm dependencies, scans tracked source for secrets, and scans application images and Java dependencies for vulnerabilities. Workflow configuration and prior verification evidence are available in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and [the verification report](docs/verification.md).
 
-## Deployment scope and future work
+## Deployment and limitations
 
-The development topology uses one Kafka broker and one PostgreSQL server. Redis is a disposable cache. The simulator and alerts use deterministic rules over synthetic data. PostgreSQL telemetry is retained indefinitely in this configuration and chart requests cap sample counts. The longer chart ranges use bucketed averages. For a production rollout, implement telemetry partitioning and retention, exercise recovery on replicated infrastructure, add broker ACLs and TLS, provision identity with external secrets, and test using real sensor data and realistic fault patterns.
+The supported deployment instructions in this repository are for the local Docker Compose development stack. It seeds a development Keycloak realm and uses a single Kafka broker and PostgreSQL instance. Kafka uses development plaintext listeners, Keycloak runs in development mode, the simulator generates synthetic data, and telemetry retention is not configured. The platform uses deterministic threshold rules rather than a validated predictive-maintenance model.
+
+Before any production use, configure HTTPS, production-mode identity and external secret management; use Kafka TLS and ACLs, replicated and backed-up data services, access controls for administrative and observability endpoints, a telemetry retention/partitioning policy, and recovery procedures. Validate the system against real workloads and safety requirements. Further deployment boundaries are documented in [security guidance](docs/security.md).
+
+## License
+
+No open-source license has been selected for this repository. The [`LICENSE`](LICENSE) file records the copyright holder and states that it does not grant reuse rights; it does not relicense third-party dependencies or other reused material.
