@@ -22,6 +22,8 @@ Open the [operations console](http://localhost:3000), the [REST contract](http:/
 | support | Supporting technician | DEMO_SUPPORT_PASSWORD |
 | operator | Operator | DEMO_OPERATOR_PASSWORD |
 
+Set SIMULATOR_PERIOD_MS in .env to change the publish interval. The default is 1,800 ms per fleet cycle. Set SIMULATOR_FAULTS=false for steady-state telemetry, then recreate the simulator with docker compose up -d simulator. Use the default fault patterns for the browser test suite.
+
 The Grafana username is admin and uses GRAFANA_PASSWORD. The local Keycloak bootstrap username is keycloak-admin and uses KEYCLOAK_ADMIN_PASSWORD. The setup script generates passwords in a Git-ignored file and preserves that file across runs. Realm initialization applies on an empty Keycloak volume. Stop the stack with docker compose down. Volumes preserve data between runs.
 
 ## What it does

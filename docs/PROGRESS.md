@@ -1,8 +1,8 @@
 # Project progress
 
-- **Implemented:** Java 21 API, Kafka simulator and processor, PostgreSQL and Flyway, revision-aware Redis cache, Keycloak roles, React operations and maintenance console, Compose and monitoring.
-- **Verified:** Five Java unit tests, Testcontainers, two frontend tests, three Playwright workflows and all scripted Kafka, database, Redis, role and concurrency scenarios. GitHub Actions booted the full Compose stack successfully on run 52895083684.
-- **Evidence saved:** Real dashboard screenshots, reliability log, three benchmark stages, and PostgreSQL query plans. The Grafana panels were recaptured from stored Prometheus samples during the load and outage window.
-- **Open:** Verify bucketed historical telemetry and the patched dependency baseline. Trivy found high/critical findings on Spring Boot 3.5.16; the project moves to 4.2.1 to get maintained fixes.
-- **Environment decision:** The local managed Docker daemon uses VFS and ran out of storage when creating the Kafka container. Use the existing GitHub Actions runner for Compose and Testcontainers. Local evidence uses native services and the existing PostgreSQL and Redis containers.
-- **Next:** Run focused history tests and scan the final Java artifact. Use GitHub Actions for the complete Compose and image checks.
+- The Java 21 API, telemetry simulator and processor, PostgreSQL and Redis integration, Keycloak roles, React console, Docker Compose stack, and Prometheus and Grafana dashboards are implemented.
+- Five JUnit 5 unit tests, two Testcontainers integration tests, two frontend tests, three Playwright workflows and the fault-recovery scenarios have passed. GitHub Actions built both images, started all Compose services and passed the full functional suite.
+- Checked-in evidence includes live application and Grafana screenshots, reliability assertions, two three-stage load runs, and the PostgreSQL query plan. Local scans reported zero high or critical Java, frontend OS findings with available fixes, and repository secrets.
+- The managed Cloud Docker daemon uses VFS and exhausted its available storage when creating the Kafka container. The hosted runner provides full Compose verification. The local setup used native JVM services and the existing PostgreSQL and Redis containers.
+- The development deployment uses synthetic data and a single Kafka broker and database server. The [benchmark report](benchmarks.md) records the observed ingest backlog and the [security guide](security.md) covers production hardening.
+- Review and merge the [pull request](https://github.com/aabb00dd/industrial-iot-maintenance-platform/pull/1) after its [CI checks](https://github.com/aabb00dd/industrial-iot-maintenance-platform/pull/1/checks).

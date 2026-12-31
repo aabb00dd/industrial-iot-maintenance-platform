@@ -28,4 +28,8 @@ The script uses signed access tokens from the development Keycloak realm. It cre
 
 [Recorded reliability assertions](evidence/reliability.txt)
 
-The local Java suite passed five unit tests. The React suite passed two component and form-validation tests. The local browser suite passed all three operator, administrator and technician workflows. GitHub Actions passed the Java and Testcontainers suite, frontend lint/build/tests, full Compose build and health checks, and all browser and outage scenarios in [run 52895083684](https://github.com/aabb00dd/industrial-iot-maintenance-platform/actions/runs/52895083684). That run failed at its first Trivy step. Follow-up scan status is tracked in [PROGRESS.md](PROGRESS.md).
+Five unit tests passed under JUnit 5. The Spring and Testcontainers integration suite uses the JUnit version supported by Spring Framework 7. Two frontend component and form-validation tests passed. The patched local browser suite passed all three operator, administrator and technician workflows, including the longer chart range.
+
+[Grafana capture showing the recorded failure and load window](evidence/grafana.png)
+
+GitHub Actions built the Docker images, started the full Compose stack, and passed the backend integration, frontend, browser, Kafka, concurrency and outage checks in [the application verification run](https://github.com/aabb00dd/industrial-iot-maintenance-platform/actions/runs/52972379277). That run also passed the packaged Java and backend OS scans. Subsequent changes patched the frontend image and gave the secret scanner an archive of committed files. See the [security evidence](evidence/security-scan.json) and [PR checks](https://github.com/aabb00dd/industrial-iot-maintenance-platform/pull/1/checks).
