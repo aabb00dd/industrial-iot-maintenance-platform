@@ -1,7 +1,6 @@
 package io.forgewatch.work;
 
 import io.forgewatch.api.ApiPage;
-import jakarta.persistence.EntityManager;
 import jakarta.validation.constraints.*;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -35,12 +34,12 @@ class WorkOrders {
         w.id,w.equipment_id as "equipmentId",e.name as "equipmentName",w.alert_id,w.title,w.description,
         w.priority,w.status,w.technician,w.support_technician,w.scheduled_for,w.due_at,w.created_at,w.updated_at,w.version
         """;
-    private final EntityManager em;
+    private final WorkOrderRepository orders;
     private final JdbcClient db;
     private final TechnicianDirectory directory;
 
-    WorkOrders(EntityManager em, JdbcClient db, TechnicianDirectory directory) {
-        this.em = em;
+    WorkOrders(WorkOrderRepository orders, JdbcClient db, TechnicianDirectory directory) {
+        this.orders = orders;
         this.db = db;
         this.directory = directory;
     }
@@ -113,17 +112,16 @@ class WorkOrders {
         order.scheduledFor = request.scheduledFor();
         order.dueAt = request.dueAt();
         if (order.scheduledFor != null) order.status = WorkOrder.Status.SCHEDULED;
-        em.persist(order);
-        em.flush();
+        orders.saveAndFlush(order);
         audit(order.id, "CREATED", actor, summary(order));
         return get(order.id, actor);
     }
 
     @Transactional
     public View update(UUID id, Update request, Actor actor) {
-        WorkOrder order = Optional.ofNullable(em.find(WorkOrder.class, id)).orElseThrow(WorkOrders::notFound);
+        WorkOrder order = orders.findById(id).orElseThrow(WorkOrders::notFound);
         requireAccess(actor, order.technicianSubject, order.supportSubject);
-        if (order.version != request.version()) {
+        if (!Objects.equals(order.version, request.version())) {
             throw new org.springframework.dao.OptimisticLockingFailureException("Stale work order version");
         }
         if (!order.status.allows(request.status())) {
@@ -158,7 +156,7 @@ class WorkOrders {
         order.dueAt = request.dueAt();
         order.priority = request.priority();
         order.updatedAt = Instant.now();
-        em.flush();
+        orders.flush();
         String after = summary(order);
         String change = before.equals(after) ? after : before + "\nUpdated to " + after;
         audit(id, old == order.status ? "UPDATED" : "STATUS_CHANGED", actor,

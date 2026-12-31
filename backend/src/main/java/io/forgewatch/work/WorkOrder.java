@@ -40,7 +40,7 @@ class WorkOrder {
     Instant dueAt;
     Instant createdAt;
     Instant updatedAt;
-    @Version long version;
+    @Version Long version;
 
     protected WorkOrder() {}
 

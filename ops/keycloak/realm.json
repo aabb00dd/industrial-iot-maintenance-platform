@@ -54,7 +54,7 @@
   ],
   "users": [
     { "username": "service-account-forgewatch-directory", "enabled": true, "serviceAccountClientId": "forgewatch-directory",
-      "clientRoles": { "realm-management": ["view-users"] } },
+      "clientRoles": { "realm-management": ["view-users", "view-realm"] } },
     { "username": "admin", "firstName": "Alex", "lastName": "Berg", "email": "admin@example.invalid", "emailVerified": true,
       "enabled": true, "realmRoles": ["administrator"], "clientRoles": {"realm-management": ["manage-users","view-realm"]},
       "credentials": [{ "type": "password", "value": "${DEMO_ADMIN_PASSWORD}", "temporary": false }] },

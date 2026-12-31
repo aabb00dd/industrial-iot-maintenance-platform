@@ -2,6 +2,10 @@ package io.forgewatch.telemetry;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.type.LogicalType;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Validator;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -30,13 +34,19 @@ import java.time.Instant;
 class TelemetryProcessor {
     private static final Logger log = LoggerFactory.getLogger(TelemetryProcessor.class);
     private final TelemetryStore store;
-    private final ObjectMapper json;
+    private final ObjectReader events;
     private final Validator validator;
     private final MeterRegistry metrics;
 
     TelemetryProcessor(TelemetryStore store, ObjectMapper json, Validator validator, MeterRegistry metrics) {
         this.store = store;
-        this.json = json;
+        ObjectMapper strict = json.copy();
+        for (LogicalType type : new LogicalType[] { LogicalType.Float, LogicalType.Integer, LogicalType.Boolean }) {
+            strict.coercionConfigFor(type).setCoercion(CoercionInputShape.String, CoercionAction.Fail);
+        }
+        strict.coercionConfigFor(LogicalType.Integer).setCoercion(CoercionInputShape.Float, CoercionAction.Fail);
+        strict.coercionConfigFor(LogicalType.Textual).setCoercion(CoercionInputShape.Integer, CoercionAction.Fail);
+        this.events = strict.readerFor(TelemetryEvent.class);
         this.validator = validator;
         this.metrics = metrics;
     }
@@ -62,7 +72,7 @@ class TelemetryProcessor {
     private TelemetryEvent decode(String payload) {
         if (payload == null || payload.length() > 8192) throw new InvalidTelemetry("Invalid event payload size");
         try {
-            TelemetryEvent event = json.readValue(payload, TelemetryEvent.class);
+            TelemetryEvent event = events.readValue(payload);
             if (event == null || !validator.validate(event).isEmpty()) throw new InvalidTelemetry("Event failed schema validation");
             return event;
         } catch (JsonProcessingException e) {
