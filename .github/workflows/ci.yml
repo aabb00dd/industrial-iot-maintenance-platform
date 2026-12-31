@@ -53,6 +53,30 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=high
+  source-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/setup-trivy@e6c2c5e321ed9123bda567646e2f96565e34abe1
+        with:
+          version: 'v0.77.0'
+      - name: Scan tracked source for exposed secrets
+        run: |
+          source_dir=$(mktemp -d "$RUNNER_TEMP/forgewatch-source.XXXXXX")
+          git archive HEAD | tar -xf - -C "$source_dir"
+          report="$RUNNER_TEMP/forgewatch-secrets.json"
+          scan_status=0
+          trivy fs --scanners secret --severity HIGH,CRITICAL --exit-code 1 \
+            --format json --output "$report" "$source_dir" || scan_status=$?
+          if [ -s "$report" ]; then
+            jq -r '[.Results[]? | .Secrets[]?] | length | "High or critical secret findings: \(.)"' "$report"
+            if [ "$scan_status" -ne 0 ]; then
+              jq -r '.Results[]? | .Target as $target | .Secrets[]? | "::error::Potential secret rule \(.RuleID) in \($target):\(.StartLine)"' "$report"
+            fi
+          fi
+          exit "$scan_status"
   system:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -81,22 +105,6 @@ jobs:
           npm run e2e
       - name: Verify Kafka, concurrency and outages
         run: python3 scripts/verify.py
-      - name: Export tracked source for secret scanning
-        if: ${{ !cancelled() }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/forgewatch-source"
-          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/forgewatch-source"
-      - name: Scan the repository for exposed secrets
-        if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@0.35.0
-        with:
-          version: 'v0.77.0'
-          scan-type: fs
-          scan-ref: ${{ runner.temp }}/forgewatch-source
-          scanners: secret
-          severity: HIGH,CRITICAL
-          exit-code: '1'
-          format: table
       - name: Scan packaged Java dependencies
         if: ${{ !cancelled() && steps.compose.outcome == 'success' }}
         uses: aquasecurity/trivy-action@0.35.0
