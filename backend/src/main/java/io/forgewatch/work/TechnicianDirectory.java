@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -39,10 +40,10 @@ class TechnicianDirectory {
         if (secret.isBlank()) throw unavailable();
         var credentials = new LinkedMultiValueMap<String, String>();
         credentials.add("grant_type", "client_credentials");
-        credentials.add("client_id", "forgewatch-directory");
-        credentials.add("client_secret", secret);
         try {
             Token token = keycloak.post().uri("/realms/forgewatch/protocol/openid-connect/token")
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .headers(headers -> headers.setBasicAuth("forgewatch-directory", secret))
                     .body(credentials).retrieve().body(Token.class);
             if (token == null || token.accessToken() == null) throw unavailable();
             List<Person> people = keycloak.get().uri("/admin/realms/forgewatch/roles/technician/users?max=500")
@@ -50,6 +51,8 @@ class TechnicianDirectory {
                     .retrieve().body(new ParameterizedTypeReference<>() {});
             return people == null ? List.of() : people.stream().filter(Person::enabled).toList();
         } catch (RestClientException error) {
+            org.slf4j.LoggerFactory.getLogger(TechnicianDirectory.class)
+                    .warn("Technician directory request failed ({})", error.getClass().getSimpleName());
             throw unavailable();
         }
     }
