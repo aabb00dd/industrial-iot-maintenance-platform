@@ -46,6 +46,22 @@ def lag():
     return metric('max(kafka_consumer_fetch_manager_records_lag_max{job="processor"})')
 
 
+def persisted_window(started, ended):
+    command = (["docker", "exec", "-i", "forgewatch-verify-pg"] if os.environ.get("KAFKA_SCRIPTS")
+               else ["docker", "compose", "exec", "-T", "postgres"])
+    sql = """
+        select count(*), coalesce(round(extract(epoch from (max(received_at)-min(event_at)))::numeric,3),0)
+        from telemetry
+        where equipment_id like 'BENCH-CNC-%%'
+          and event_at between :'start'::timestamptz and :'end'::timestamptz;
+    """.replace("%%", "%")
+    result = subprocess.run(command + ["psql", "-U", "forgewatch", "-d", "forgewatch", "-qAt",
+        "-v", "ON_ERROR_STOP=1", "-v", "start=" + started, "-v", "end=" + ended],
+        input=sql, text=True, capture_output=True, check=True, timeout=12)
+    count, duration = result.stdout.strip().split("|")
+    return int(count), float(duration)
+
+
 def run_stage(machines, seconds, event_rate, http_rate):
     auth = token("operator", "DEMO_OPERATOR_PASSWORD")
     before = metric('sum(forgewatch_telemetry_events_total{outcome="processed"})')
@@ -72,16 +88,24 @@ def run_stage(machines, seconds, event_rate, http_rate):
         publisher.result()
         finished = time.monotonic()
         results = [future.result() for future in reads]
+
+    ended = datetime.now(timezone.utc).isoformat()
+    persisted = 0
+    persistence_window = 0.0
     for _ in range(12):
         after = metric('sum(forgewatch_telemetry_events_total{outcome="processed"})')
         max_lag = max(max_lag, lag())
-        if after - before >= records and lag() <= 2:
+        persisted, persistence_window = persisted_window(initial, ended)
+        if persisted == records and lag() <= 2:
             break
         time.sleep(2)
     latencies = [ms for ms, ok in results if ok]
     return {"start_utc": initial, "seconds": seconds, "target_events_per_second": event_rate,
             "records_submitted": records, "producer_wall_seconds": round(finished - first_send, 2),
             "processor_counter_delta_including_background": int(after - before),
+            "benchmark_rows_persisted": persisted,
+            "postgres_insert_window_seconds": persistence_window,
+            "verified_rows_per_second": round(persisted / persistence_window, 2) if persistence_window else None,
             "target_requests_per_second": http_rate, "http_requests": len(results),
             "http_error_count": len(results) - len(latencies), "p50_ms": percentile(latencies, .50),
             "p95_ms": percentile(latencies, .95), "p99_ms": percentile(latencies, .99),

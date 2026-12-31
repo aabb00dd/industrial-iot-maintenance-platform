@@ -36,7 +36,7 @@ The Grafana username is admin and uses GRAFANA_PASSWORD. The local Keycloak boot
 
 ![Operations overview showing real synthetic telemetry and active alerts](docs/evidence/operations.png)
 
-[Equipment detail and historical telemetry](docs/evidence/equipment.png)
+[Equipment detail and historical telemetry](docs/evidence/equipment.png) · [Grafana during failure verification and load testing](docs/evidence/grafana.png)
 
 ## Stack and design
 

@@ -1,11 +1,11 @@
 package io.forgewatch.telemetry;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.databind.cfg.CoercionAction;
-import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
-import com.fasterxml.jackson.databind.type.LogicalType;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.cfg.CoercionAction;
+import tools.jackson.databind.cfg.CoercionInputShape;
+import tools.jackson.databind.type.LogicalType;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Validator;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -40,13 +40,15 @@ class TelemetryProcessor {
 
     TelemetryProcessor(TelemetryStore store, ObjectMapper json, Validator validator, MeterRegistry metrics) {
         this.store = store;
-        ObjectMapper strict = json.copy();
+        var builder = json.rebuild();
         for (LogicalType type : new LogicalType[] { LogicalType.Float, LogicalType.Integer, LogicalType.Boolean }) {
-            strict.coercionConfigFor(type).setCoercion(CoercionInputShape.String, CoercionAction.Fail);
+            builder.withCoercionConfig(type, config -> config.setCoercion(CoercionInputShape.String, CoercionAction.Fail));
         }
-        strict.coercionConfigFor(LogicalType.Integer).setCoercion(CoercionInputShape.Float, CoercionAction.Fail);
-        strict.coercionConfigFor(LogicalType.Textual).setCoercion(CoercionInputShape.Integer, CoercionAction.Fail);
-        this.events = strict.readerFor(TelemetryEvent.class);
+        builder.withCoercionConfig(LogicalType.Integer,
+                config -> config.setCoercion(CoercionInputShape.Float, CoercionAction.Fail));
+        builder.withCoercionConfig(LogicalType.Textual,
+                config -> config.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail));
+        this.events = builder.build().readerFor(TelemetryEvent.class);
         this.validator = validator;
         this.metrics = metrics;
     }
@@ -75,7 +77,7 @@ class TelemetryProcessor {
             TelemetryEvent event = events.readValue(payload);
             if (event == null || !validator.validate(event).isEmpty()) throw new InvalidTelemetry("Event failed schema validation");
             return event;
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new InvalidTelemetry("Malformed telemetry JSON");
         }
     }

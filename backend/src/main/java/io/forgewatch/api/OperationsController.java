@@ -74,9 +74,11 @@ class OperationsController {
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
                          @RequestParam(defaultValue = "60") @Min(1) @Max(1440) int minutes,
-                         @RequestParam(defaultValue = "300") @Min(1) @Max(1500) int limit) {
+                         @RequestParam(defaultValue = "300") @Min(1) @Max(1500) int limit,
+                         @RequestParam(defaultValue = "false") boolean averaged) {
         OffsetDateTime end = to == null ? OffsetDateTime.now(ZoneOffset.UTC) : to;
-        return equipment.samples(id, from == null ? end.minusMinutes(minutes) : from, end, limit);
+        OffsetDateTime start = from == null ? end.minusMinutes(minutes) : from;
+        return averaged ? equipment.averagedSamples(id, start, end, limit) : equipment.samples(id, start, end, limit);
     }
 
     @GetMapping("/equipment/{id}/maintenance-history")

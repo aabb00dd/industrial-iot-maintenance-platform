@@ -1,7 +1,7 @@
 package io.forgewatch.telemetry;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,7 +38,7 @@ class MachineSimulator {
     }
 
     @Scheduled(fixedDelayString = "${app.simulator-period-ms}")
-    void publish() throws JsonProcessingException {
+    void publish() throws JacksonException {
         Instant now = Instant.now();
         long elapsed = now.getEpochSecond() - started.getEpochSecond();
         long cycle = elapsed % 180;

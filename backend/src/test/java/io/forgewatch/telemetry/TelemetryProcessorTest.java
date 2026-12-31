@@ -1,6 +1,6 @@
 package io.forgewatch.telemetry;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.validation.Validation;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -18,7 +18,7 @@ class TelemetryProcessorTest {
     void mismatchedKeysAndMalformedRecordsNeverReachPersistence() throws Exception {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var metrics = new SimpleMeterRegistry();
-            var json = new ObjectMapper().findAndRegisterModules();
+            var json = new ObjectMapper();
             var store = mock(TelemetryStore.class);
             var processor = new TelemetryProcessor(store, json, factory.getValidator(), metrics);
             var event = new TelemetryEvent(UUID.randomUUID(), "CNC-01", Instant.now(), 50d, 2d, 80d, 100d, null, true, 1);
@@ -34,7 +34,7 @@ class TelemetryProcessorTest {
     void duplicateMetricDoesNotCountAsProcessedOrGenerateAlerts() throws Exception {
         try (var factory = Validation.buildDefaultValidatorFactory()) {
             var metrics = new SimpleMeterRegistry();
-            var json = new ObjectMapper().findAndRegisterModules();
+            var json = new ObjectMapper();
             var store = mock(TelemetryStore.class);
             var processor = new TelemetryProcessor(store, json, factory.getValidator(), metrics);
             var event = new TelemetryEvent(UUID.randomUUID(), "CNC-01", Instant.now(), 50d, 2d, 80d, 100d, null, true, 1);

@@ -117,13 +117,14 @@ export function TelemetryChart({ machineId, toolbar }: { machineId: string; tool
   const [signal, setSignal] = useState<'temperature' | 'vibration' | 'utilisation'>('temperature')
   const minutes = periods[period]
   const sample = useApi<Sample[]>('/equipment/' + machineId + '/telemetry' + params({
-    minutes, limit: period === '24 hours' ? 1500 : 600,
+    minutes, averaged: period === '15 min' ? undefined : 'true', limit: 600,
   }), 5000, !!machineId)
   const records = sample.data || []
   const newest = records.at(-1)
   const shading = signal === 'temperature' ? '#e97439' : signal === 'vibration' ? '#7560ca' : '#228568'
   const unit = signal === 'temperature' ? '°C' : signal === 'vibration' ? 'mm/s' : '%'
-  return <Panel title="Telemetry trends" subtitle={newest?.synthetic ? 'Synthetic sensor measurements' : 'Equipment sensor measurements'}
+  return <Panel title="Telemetry trends" subtitle={(newest?.synthetic ? 'Synthetic sensor measurements' : 'Equipment sensor measurements') +
+      (period === '15 min' ? '' : ' · time-bucket averages')}
     action={toolbar} className="trend-panel">
     <div className="chart-toolbar">
       <div className="segments" aria-label="Sensor measurement">

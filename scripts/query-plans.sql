@@ -1,4 +1,5 @@
 \set ON_ERROR_STOP on
+analyze telemetry;
 select count(*) as telemetry_rows from telemetry;
 select count(*) as machine_rows from telemetry where equipment_id='BENCH-CNC-1';
 

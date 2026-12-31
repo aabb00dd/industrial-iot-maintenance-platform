@@ -1,7 +1,7 @@
 package io.forgewatch.api;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.constraints.*;
 import org.springframework.context.annotation.Profile;
@@ -111,6 +111,25 @@ class EquipmentCatalog {
                         rs.getObject("rpm", Integer.class), rs.getBoolean("synthetic"))).list();
     }
 
+    List<Sample> averagedSamples(String id, OffsetDateTime from, OffsetDateTime to, int limit) {
+        Duration span = Duration.between(from, to);
+        if (span.isNegative() || span.isZero() || span.compareTo(Duration.ofDays(1)) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Averaged telemetry requires a positive range of up to 24 hours");
+        }
+        requireEquipment(id);
+        double width = Math.max(1, Math.ceil(span.toMillis() / (1000.0 * limit)));
+        return db.sql("""
+            select date_bin(make_interval(secs => :width), event_at, :from) as event_at,
+                avg(temperature) as temperature, avg(vibration) as vibration, avg(utilisation) as utilisation,
+                max(operating_hours) as operating_hours, round(avg(rpm))::int as rpm, bool_or(synthetic) as synthetic
+            from telemetry where equipment_id=:id and event_at>=:from and event_at<:to
+            group by 1 order by 1 limit :limit
+            """).param("id", id).param("from", from).param("to", to).param("width", width).param("limit", limit)
+                .query((rs, row) -> new Sample(rs.getObject("event_at", OffsetDateTime.class), rs.getDouble("temperature"),
+                        rs.getDouble("vibration"), rs.getDouble("utilisation"), rs.getDouble("operating_hours"),
+                        rs.getObject("rpm", Integer.class), rs.getBoolean("synthetic"))).list();
+    }
+
     @Transactional
     public void create(EquipmentInput input) {
         bind("""
@@ -170,7 +189,7 @@ class EquipmentCatalog {
                 count("hit");
                 return result;
             }
-        } catch (DataAccessException | JsonProcessingException failure) {
+        } catch (DataAccessException | JacksonException failure) {
             count("error");
             return metadata(rs);
         }
@@ -178,7 +197,7 @@ class EquipmentCatalog {
         Metadata result = metadata(rs);
         try {
             redis.opsForValue().set(key, json.writeValueAsString(result), Duration.ofMinutes(5));
-        } catch (DataAccessException | JsonProcessingException failure) {
+        } catch (DataAccessException | JacksonException failure) {
             count("error");
         }
         return result;

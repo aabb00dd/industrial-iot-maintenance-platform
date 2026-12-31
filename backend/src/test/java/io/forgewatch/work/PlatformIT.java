@@ -3,7 +3,7 @@ package io.forgewatch.work;
 import io.forgewatch.telemetry.TelemetryEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -15,7 +15,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles({"api", "processor"})
 @AutoConfigureMockMvc
 class PlatformIT {
-    @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17.12-alpine");
+    @Container static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17.12-alpine");
     @Container static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("apache/kafka:4.1.1"));
     @Container static final GenericContainer<?> REDIS = new GenericContainer<>("redis:8.6.1-alpine").withExposedPorts(6379);
 
@@ -76,6 +76,11 @@ class PlatformIT {
             assertThat(db.sql("select count(*) from alert where equipment_id='IT-CNC'").query(Long.class).single()).isOne();
             assertThat(db.sql("select last_event_id from equipment where id='IT-CNC'").query(UUID.class).single()).isEqualTo(uuid);
         });
+        mvc.perform(get("/api/equipment/IT-CNC/telemetry").with(role("operator", "operator"))
+                        .param("minutes", "2").param("limit", "1").param("averaged", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].temperature").value(72.5));
     }
 
     @Test
@@ -90,7 +95,7 @@ class PlatformIT {
                             """))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("SCHEDULED"))
                 .andReturn().getResponse().getContentAsString();
-        String id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).get("id").asText();
+        String id = new tools.jackson.databind.ObjectMapper().readTree(response).get("id").asText();
         String update = """
                 {"version":0,"status":"IN_PROGRESS","technician":"tech","priority":"NORMAL",
                  "scheduledFor":"2026-03-08T10:00:00Z","note":"Inspection started"}
