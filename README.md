@@ -55,6 +55,8 @@ See also the [API and Kafka examples](docs/examples.md), [implementation notes](
 
 The benchmark report documents synthetic load tests on a three-logical-CPU environment. These are observations for the recorded setup, not production capacity guarantees.
 
+### Original benchmark
+
 | Target Kafka input | Persisted rate | HTTP P95 | HTTP errors | Peak sampled Kafka lag |
 |---:|---:|---:|---:|---:|
 | 25 events/s | 25.05 events/s | 43.83 ms | 0 / 180 | 0 |
@@ -62,6 +64,18 @@ The benchmark report documents synthetic load tests on a three-logical-CPU envir
 | 250 events/s | 128.72 events/s | 122.93 ms | 0 / 1,350 | 640 |
 
 At the 250 events/s target, all 4,500 submitted records were eventually persisted, but the processor took 34.96 seconds to drain them. A warm-cache history query returned 120 readings in 0.059 ms with the composite index enabled, versus 1.256 ms with index paths disabled in the recorded comparison. Methodology and raw output are in [benchmarks](docs/benchmarks.md); end-to-end checks and observed failure behavior are in the [verification report](docs/verification.md).
+
+### Post-upgrade benchmark
+
+The repeat used Spring Boot 4.2.1 and Kafka client 4.4.0 while dependency verification was active on the shared host.
+
+| Target Kafka input | Observed persisted rate | HTTP P95 | HTTP errors | Peak sampled Kafka lag | Rows persisted during observation |
+|---:|---:|---:|---:|---:|---:|
+| 25 events/s | 15.74 events/s | 1,015.64 ms | 0 / 180 | 67 | 450 / 450 |
+| 100 events/s | 32.05 events/s | 1,592.82 ms | 0 / 630 | 386 | 1,668 / 1,800 |
+| 250 events/s | 62.18 events/s | 1,141.42 ms | 0 / 1,350 | 1,015 | 3,059 / 4,500 |
+
+Later counts confirmed all 6,750 submitted records eventually persisted. Both runs recorded zero HTTP errors across 2,160 requests each. The repeat showed higher latency and backlog, but shared-host contention and different producer durations prevent attributing the difference solely to the dependency upgrade. See the [original raw results](docs/evidence/benchmark.json) and [repeat raw results](docs/evidence/benchmark-patched.json).
 
 ## Run the development stack
 
